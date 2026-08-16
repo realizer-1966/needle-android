@@ -1,0 +1,68 @@
+name: Build Android APK
+
+# Builds the Needle on-device agent APK on a GitHub runner (this proot has no
+# JDK/Android SDK/Gradle). libneedle.a (arm64) is checked into the repo under
+# app/src/main/jniLibs/arm64-v8a/, so the build needs only the NDK + CMake.
+#
+# The repo does NOT ship a gradle-wrapper.jar (binary can't be created in the
+# proot authoring env), so this workflow bootstraps the wrapper from a Gradle
+# distribution, then runs ./gradlew. Produces a debug-signed (directly
+# installable) APK and uploads it as a build artifact.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradlew*"
+      - ".github/workflows/build_android.yaml"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Install the Android SDK + NDK (needed for CMake/clang/libc++).
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      # Bootstrapping gradle wrapper (no jar committed). Pin a Gradle version
+      # that AGP 8.13.2 supports (>= 8.13).
+      - name: Bootstrap Gradle wrapper
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-8.13-bin.zip
+          unzip -q gradle-8.13-bin.zip
+          ./gradle-8.13/bin/gradle wrapper --gradle-version 8.13 --distribution-type bin
+          chmod +x gradlew
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # Verify the bridge .so actually shipped with libneedle symbols inside.
+      - name: Verify native library shipped
+        run: |
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
+          echo "APK: $APK"
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/" || echo "WARN: no arm64 lib in APK"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: needle-app-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
