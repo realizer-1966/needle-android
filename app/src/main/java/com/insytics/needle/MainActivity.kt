@@ -163,7 +163,7 @@ fun MessageBubble(msg: NeedleAgent.Message) {
         "assistant" -> MaterialTheme.colorScheme.secondaryContainer
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val align = if (msg.role == "user") Alignment.End else Alignment.Start
+    val align = if (msg.role == "user") Alignment.CenterEnd else Alignment.CenterStart
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = align) {
         Surface(color = bg, shape = MaterialTheme.shapes.medium) {
             Text(

@@ -117,12 +117,22 @@ object ToolRegistry {
     }
 
     // Tiny recursive-descent evaluator (no eval()).
-    private fun evalSafe(s: String): Double {
-        var i = 0
-        fun peek(): Char = if (i < s.length) s[i] else '\u0000'
-        fun next(): Char = s[i++]
+    // Kotlin local functions can't forward-reference each other, so the
+    // parser lives as a small internal class holding the position.
+    private fun evalSafe(s: String): Double = ExprParser(s).parse()
 
-        fun parseExpr(): Double {
+    private class ExprParser(private val s: String) {
+        private var i = 0
+        private fun peek(): Char = if (i < s.length) s[i] else '\u0000'
+        private fun next(): Char = s[i++]
+
+        fun parse(): Double {
+            val r = parseExpr()
+            if (i != s.length) throw IllegalArgumentException("trailing chars")
+            return r
+        }
+
+        private fun parseExpr(): Double {
             var v = parseTerm()
             while (true) {
                 when (peek()) {
@@ -133,7 +143,8 @@ object ToolRegistry {
             }
             return v
         }
-        fun parseTerm(): Double {
+
+        private fun parseTerm(): Double {
             var v = parseFactor()
             while (true) {
                 when (peek()) {
@@ -144,7 +155,8 @@ object ToolRegistry {
             }
             return v
         }
-        fun parseFactor(): Double {
+
+        private fun parseFactor(): Double {
             if (peek() == '(') {
                 next(); val v = parseExpr(); next() // consume ')'
                 return v
@@ -154,8 +166,5 @@ object ToolRegistry {
             if (sb.isEmpty()) throw IllegalArgumentException("bad token at index $i")
             return sb.toString().toDouble()
         }
-        val r = parseExpr()
-        if (i != s.length) throw IllegalArgumentException("trailing chars")
-        return r
     }
 }
