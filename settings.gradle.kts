@@ -1,4 +1,4 @@
-# Gradle settings for the Needle on-device tool-calling agent.
+// Gradle settings for the Needle on-device tool-calling agent.
 pluginManagement {
     repositories {
         google()
